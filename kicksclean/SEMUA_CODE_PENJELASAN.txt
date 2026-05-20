@@ -1,0 +1,263 @@
+==============================
+KICKS CLEAN — FILE PENJELASAN SEMUA CODE
+Lokasi: c:/xampp/htdocs/kicksclean/
+==============================
+
+CATATAN PENTING
+1) File ini berisi full penjelasan tentang file PHP/JS/CSS yang berhasil dibaca dari repo yang tersedia.
+2) Ada 1 file yang tercatat di VSCode Visible Files tetapi gagal dibaca oleh tool: user/add_review.php dan user/pesanan_submit.php serta assets/js/review_modal.js (seharusnya ada di folder, tapi tool bilang file tidak ditemukan). Untuk file tersebut, penjelasan di bawah tidak bisa 100% sesuai isinya. Namun struktur aplikasi tetap dijelaskan dari file yang tersedia.
+
+------------------------------------------------------------
+DAFTAR FILE YANG DIJELASKAN (BERDASARKAN HASIL PEMBACAAN)
+------------------------------------------------------------
+
+1) index.php
+- Start session, definisi title.
+- include: includes/header.php, includes/navbar.php
+- require_once: includes/koneksi.php (membuat $conn)
+- Fungsi helper: h($v) -> htmlspecialchars untuk mencegah XSS.
+- Query layanan:
+  - Di dalam foreach $sections, untuk setiap kategori layanan dilakukan mysqli_prepare:
+    SELECT id_layanan, jenis_layanan, deskripsi, harga, gambar, kategori
+    FROM layanan
+    WHERE kategori=? ORDER BY id_layanan DESC
+  - Data hasil digunakan untuk membuat “service cards” (layanan) per kategori.
+- “Pilih Layanan” mengarah ke user/pesanan.php?id_layanan=... (di file pesanan.php di repo ini, parameter GET id_layanan tidak digunakan; pesanan.php justru menampilkan semua layanan).
+- Penutup: include includes/footer.php.
+
+Penggunaan database:
+- Tabel layanan diasumsikan memiliki kolom: id_layanan, jenis_layanan, deskripsi, harga, gambar, kategori.
+
+------------------------------------------------------------
+2) includes/koneksi.php
+- Mengatur koneksi MySQLi:
+  host: localhost
+  user: root
+  pass: ''
+  db: db_kicksclean
+  port: 3307
+- Membuat variabel $conn.
+- Jika gagal: die dengan pesan mysqli_connect_error().
+
+------------------------------------------------------------
+3) includes/functions.php
+- require_once 'koneksi.php' (di folder includes)
+- Helper:
+  - formatRp($angka): number_format ke style Indonesia, prefix “Rp ”
+  - formatTanggal($tanggal): date('d M Y', strtotime($tanggal))
+  - redirect($url): header Location + exit
+
+Catatan:
+- File ini mengandung versi helper yang sama konsepnya dengan admin/functions.php.
+
+------------------------------------------------------------
+4) includes/header.php
+- Template HTML pembuka.
+- Title diambil dari $title variable jika tersedia.
+- Dynamic include CSS dan JS:
+  - Cek file_exists('assets/css/style.css')
+  - Jika file tidak ada (misalnya halaman di dalam subfolder), pakai prefix ../assets/...
+  - css_version = filemtime untuk cache busting.
+- Memuat:
+  - stylesheet: assets/css/style.css (atau ../assets/css/style.css)
+  - script: assets/js/script.js (atau ../assets/js/script.js)
+
+------------------------------------------------------------
+5) includes/navbar.php
+- Menentukan $current_page = basename($_SERVER['PHP_SELF'])
+- Menentukan prefix link: $prefix = file_exists('index.php') ? '' : '../'
+  (membedakan posisi halaman user vs admin)
+- Layout navbar:
+  - logo link ke index.php
+  - anchor #about #services #footer-content ketika current_page == 'index.php', jika bukan index.php maka link diarahkan ke prefix.'index.php#...'
+- Dropdown user jika session user_id ada:
+  - menentukan $nav_foto:
+    - default: assets/images/profile-logo.svg
+    - jika $_SESSION['profile_image'] ada, bersihkan string: str_replace(['../','assets/uploads/avatars/'], '', ...)
+    - lalu gambar diambil dari assets/uploads/avatars/<filename>
+  - dropdown berisi:
+    - Profile
+    - Riwayat Pesanan
+    - Logout
+- Jika tidak login:
+  - jika sedang di login.php -> tombol register
+  - jika sedang di register.php -> tombol login
+  - selain itu -> tombol login menuju user/login.php
+
+------------------------------------------------------------
+6) includes/footer.php
+- Footer markup statis.
+- Menampilkan tombol Instagram dan Contact Us.
+- script tambahan:
+  - listen scroll; jika window.scrollY > 50 maka navbar ditambahkan class scrolled; jika tidak dihapus.
+
+------------------------------------------------------------
+7) user/login.php
+- session_start.
+- Jika sudah login (user_id ada) -> redirect ../index.php.
+- include ../includes/koneksi.php, header.php, navbar.php.
+- ambil error dari $_SESSION['error'].
+- HTML form:
+  - identifier: username/email
+  - password
+  - submit POST ke user/proses_login.php dengan nama tombol login.
+
+------------------------------------------------------------
+8) user/proses_login.php
+- session_start + include ../includes/koneksi.php.
+- Jika POST memiliki 'login':
+  - $identifier = trim($_POST['identifier'])
+  - $password = $_POST['password']
+  - prepare query:
+    SELECT id_users, username, password, role, profile_image
+    FROM users
+    WHERE email=? OR username=? LIMIT 1
+  - bind_param 'ss'
+  - password_verify($password, $user['password'])
+  - jika role == 'admin' -> redirect ke ../admin/dashboard.php
+  - selain itu -> redirect ke ../index.php
+- Error handling:
+  - password salah atau user tidak ditemukan -> set $_SESSION['error'] dan redirect login.php.
+
+------------------------------------------------------------
+9) user/logout.php
+- session_start
+- session_destroy
+- redirect ../index.php
+
+------------------------------------------------------------
+10) user/register.php
+- session_start
+- Jika user_id sudah ada -> redirect ../index.php
+- include ../includes/koneksi.php, header.php, navbar.php
+- Proses submit jika isset($_POST['register']):
+  - ambil nama (username), email, password, confirm_password
+  - validasi:
+    - semua kolom terisi
+    - password == confirm_password
+  - prepare cek duplikat:
+    SELECT id_users FROM users WHERE email=? OR username=? LIMIT 1
+  - jika tidak ada duplikat:
+    - role = 'pelanggan'
+    - password_hash($password, PASSWORD_DEFAULT)
+    - insert:
+      INSERT INTO users (username, email, password, role)
+- Jika sukses -> $success = 'Daftar berhasil! Silakan login.'
+- Render form register dan pesan.
+
+------------------------------------------------------------
+11) user/profile.php
+- session_start
+- pastikan user_id ada jika tidak -> redirect login.php
+- include ../includes/koneksi.php
+- Upload foto profil:
+  - jika POST 'simpan_foto' dilakukan:
+    - cek $_FILES['profile_image']
+    - batasi ukuran <= 2MB
+    - verifikasi tipe MIME dan ekstensi (jpeg/png/webp)
+    - jika lolos:
+      - buat folder ../assets/uploads/avatars jika belum ada
+      - newName = user_<id>_<time>.<ext>
+      - move_uploaded_file
+      - update users SET profile_image = ? WHERE id_users = ?
+      - simpan nama file ke session profile_image
+      - redirect profile.php
+- Update biodata (username, email, no_hp) jika POST 'simpan_profil':
+  - prepare UPDATE users SET username=?, email=?, no_hp=? WHERE id_users=?
+  - update session username dan redirect
+- Ambil data user refresh dari DB
+- $photoSrc:
+  - default profile-logo.svg
+  - jika profile_image ada:
+    - basename() untuk memastikan hanya nama file (menghindari bug path dari database)
+    - set photoSrc ke ../assets/uploads/avatars/<filename>
+    - simpan juga session profile_image
+
+------------------------------------------------------------
+12) user/pesanan.php
+Fungsi utama: membuat pesanan (cart) dari layanan, lalu insert ke tabel pesanan dan detail_pesanan.
+
+Backend (PHP):
+- session_start, pastikan user_id.
+- include ../includes/koneksi.php
+- Fetch semua layanan:
+  SELECT * FROM layanan
+  lalu dikelompokkan berdasarkan kategori ke $services[kategori][]
+- Fetch payment methods:
+  SELECT * FROM metode_pembayaran
+  simpan ke $metodePembayaran[]
+
+- Jika request POST:
+  - cart_data: decode JSON -> array item
+  - metode_pengambilan: default Drop-off
+  - alamat: ambil dari form
+  - id_metode: cast int dari id_metode
+
+  - Validasi:
+    - cart tidak kosong dan id_metode > 0
+
+  - Hitung totalHarga = sum harga dari item
+
+  - status_pesanan default 'Pending'
+    status_pembayaran default 'Belum Bayar'
+    tgl_pesan = date('Y-m-d H:i:s')
+
+  - Generate id_pesanan sequential numeric:
+    - query: SELECT id_pesanan FROM pesanan
+    - ambil nilai yang numeric dan cari maxId
+    - idPesananStr = (maxId + 1)
+
+  - Upload bukti_transfer (opsional):
+    - jika file ada dan upload ok:
+      - folder ../assets/uploads/bukti/
+      - nama file: <idPesananStr>.<ext>
+
+  - transaksi insert menggunakan mysqli_begin_transaction:
+    1) Insert pesanan:
+       INSERT INTO pesanan
+       (id_pesanan, id_users, tgl_pesan, metode_pengambilan, alamat,
+        id_metode, status_pembayaran, status_pesanan, total_harga, bukti_transfer)
+       VALUES (?,?,?,?,?,?,?,?,?,?)
+
+    2) Insert detail_pesanan untuk tiap item cart:
+       INSERT INTO detail_pesanan (id_pesanan, id_layanan, merk_sepatu, deskripsi_sepatu)
+
+  - commit -> redirect riwayat.php
+  - catch -> rollback dan set $error (tapi error variable tidak ditampilkan di HTML yang dibaca)
+
+Frontend (HTML/JS):
+- Form menyimpan cart_data sebagai input hidden (JSON string)
+- UI:
+  - Detail Sepatu: merkSepatu + deskripsiSepatu
+  - button “Tambahkan” membuat item cart dari selected service
+  - layanan ditampilkan per kategori (Sneakers Treatment, Special Treatment, Repaint/Recolor)
+  - metode pengambilan radio:
+    - Drop-off (alamatContainer hidden)
+    - Pickup (alamatContainer show + ongkir contoh 15000)
+  - ringkasan pembayaran (Harga Layanan, Item count, Ongkir, Total)
+  - metode pembayaran select dari $metodePembayaran
+  - bukti transfer container hidden sampai metode tertentu.
+
+- JS:
+  - cart array
+  - selectedLayanan diambil dari dataset (data-id, data-harga, data-nama)
+  - renderCart menampilkan cart-item dan memperbarui cartDataInput
+  - updateOngkir mengubah ongkir dan ringkasan
+  - metodeSelect: jika data-nama tidak mengandung “cod” atau “cash” -> tampilkan buktiTransfer dan set required
+
+------------------------------------------------------------
+13) user/riwayat.php
+Fungsi: menampilkan pesanan user dengan filter status + filter kategori.
+
+Backend:
+- session_start; pastikan user_id
+- include koneksi
+
+- Handle pembatalan (POST action=cancel_order):
+  - cek status_pesanan pada pesanan WHERE id_pesanan=? AND id_users=?
+  - hanya bisa dibatalkan jika status_pesanan == 'Pending'
+  - update status_pesanan ke 'Dibatalkan'
+  - set session success/error -> redirect riwayat.php
+
+- Filter:
+  - status dari GET[
